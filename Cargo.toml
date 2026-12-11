@@ -1,0 +1,23 @@
+[package]
+name = "leandiff"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[dependencies]
+anyhow = "1"
+difftastic = { git = "https://github.com/Auto-Explore/GitComet", rev = "2a99519d75fa6a31a80d7b6379ff48a4f5481ed1" }
+gpui-kit = "0.13.0"
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+ignore = "0.4"
+rustix = { version = "1", features = ["fs"] }
+sha2 = "0.10"
+similar = { version = "2.7", features = ["inline"] }
+syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
+tempfile = "3"
+unicase = "2"
+unicode-width = "0.2"
+
+[profile.dev]
+debug = 0
