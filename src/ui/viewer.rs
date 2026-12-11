@@ -7,6 +7,7 @@ use super::{
 use crate::diff::{Diff, FileView};
 use gpui_kit::component::{scroll::Scrollbar, tooltip::Tooltip};
 const OVERVIEW_WIDTH: f32 = 14.;
+const COPY_GUTTER: f32 = 28.;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use std::{cell::Cell, rc::Rc};
 
@@ -274,7 +275,7 @@ impl Workspace {
         let arrow = |src: usize| {
             let mut rail = div()
                 .flex()
-                .w(px(21.))
+                .w(px(COPY_GUTTER))
                 .flex_shrink_0()
                 .h_full()
                 .items_center()
@@ -307,15 +308,10 @@ impl Workspace {
             rail
         };
         let cell = |s: usize| {
-            let mut cell = bar()
-                .gap_0()
-                .min_w_0()
-                .h_full()
-                .overflow_hidden()
-                .border_l_1()
-                .border_color(cx.theme().border);
+            let mut cell = bar().gap_0().min_w_0().h_full().overflow_hidden();
             cell = if s == 0 && !unified {
-                cell.flex_shrink_0().w(px((v.left_width - 21.).max(1.)))
+                cell.flex_shrink_0()
+                    .w(px((v.left_width - COPY_GUTTER).max(0.)))
             } else {
                 cell.flex_1()
             };
@@ -386,9 +382,9 @@ impl Workspace {
             let s = usize::from(display.sides[1].is_some());
             row.child(arrow(0)).child(cell(s)).child(arrow(1))
         } else {
-            row.child(arrow(0))
-                .child(cell(0))
+            row.child(cell(0))
                 .child(arrow(1))
+                .child(arrow(0))
                 .child(cell(1))
         }
     }
@@ -576,12 +572,13 @@ impl Workspace {
         let semantic = self.viewer.is_semantic(f);
         let unified = !semantic && self.viewer.unified;
         let width = (available - OVERVIEW_WIDTH).max(1.);
-        self.viewer.left_width = width
+        self.viewer.left_width = (width
             * if semantic || unified {
                 0.5
             } else {
                 self.viewer.split
-            };
+            })
+        .round();
         let widths = if unified {
             [width; 2]
         } else {
@@ -611,7 +608,7 @@ impl Workspace {
             '0',
         ));
         self.viewer.gutter_width = (number_width * digits as f32 + 10.).ceil().max(35.);
-        let chrome = self.viewer.gutter_width + if unified { 64. } else { 40. };
+        let chrome = self.viewer.gutter_width + 19. + COPY_GUTTER * if unified { 2. } else { 1. };
         let columns = widths.map(|w| ((w - chrome) / char_width).max(4.) as usize);
         if columns != self.viewer.columns
             || row_height != self.viewer.row_height
@@ -753,15 +750,28 @@ impl Workspace {
             };
             let src = 1 - s;
             let label = ["Copy all left", "Copy all right"][s];
-            let copy = button(
-                label,
-                label,
-                f.docs[src].item.is_some() && !f.equal() && !self.busy,
-                false,
-                Some([IconName::ArrowLeft, IconName::ArrowRight][s].clone()),
-                false,
-                cx.listener(move |w, _, _, cx| w.copy_file(src, None, cx)),
-            );
+            let copy = || {
+                div()
+                    .w(px(COPY_GUTTER))
+                    .h_full()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        button(
+                            label,
+                            label,
+                            f.docs[src].item.is_some() && !f.equal() && !self.busy,
+                            false,
+                            Some([IconName::ArrowLeft, IconName::ArrowRight][s].clone()),
+                            false,
+                            cx.listener(move |w, _, _, cx| w.copy_file(src, None, cx)),
+                        )
+                        .w(px(24.))
+                        .px_0(),
+                    )
+            };
             let slot = &f.slots[s];
             let short_root = navigator::basename(&slot.root);
             let name = navigator::basename(&slot.name);
@@ -800,7 +810,7 @@ impl Workspace {
             let tabs = bar()
                 .h(px(34.))
                 .gap_1()
-                .pr_2()
+                .when(s == 1, |b| b.pr_2().child(copy()))
                 .bg(cx.theme().muted)
                 .child(tab)
                 .child(div().flex_1())
@@ -827,7 +837,7 @@ impl Workspace {
                         }),
                     ))
                 })
-                .child(copy);
+                .when(s == 0, |b| b.child(copy()));
             let breadcrumb = bar()
                 .id(("file-path", s))
                 .h(px(27.))
@@ -906,8 +916,8 @@ impl Workspace {
                     .child(Scrollbar::vertical(&v.scroll)),
             )
             .child(self.overview(cx));
-        if !semantic && !unified {
-            let border = cx.theme().border;
+        if !unified {
+            let border = themes::current(cx).border;
             body = body.child(
                 div()
                     .id("divider")
@@ -917,15 +927,16 @@ impl Workspace {
                     .top_0()
                     .bottom_0()
                     .w(px(4.))
-                    .cursor_col_resize()
-                    .hover(move |d| d.bg(border))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|w, _, _, cx| {
-                            w.viewer.dragging = true;
-                            cx.stop_propagation();
-                        }),
-                    ),
+                    .child(div().ml(px(2.)).w(px(1.)).h_full().bg(border))
+                    .when(!semantic, |d| {
+                        d.cursor_col_resize().on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|w, _, _, cx| {
+                                w.viewer.dragging = true;
+                                cx.stop_propagation();
+                            }),
+                        )
+                    }),
             );
         }
         let method = if semantic { "Difftastic" } else { "Text diff" };
