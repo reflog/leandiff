@@ -1,49 +1,78 @@
-use std::sync::LazyLock;
-use syntect::highlighting::{Color, StyleModifier, Theme, ThemeItem};
+use std::{collections::HashMap, ops::Range};
+use syntect::{
+    easy::ScopeRangeIterator,
+    parsing::{Scope, ScopeStack, ScopeStackOp},
+};
 
-fn color(hex: u32) -> Color {
-    let [_, r, g, b] = hex.to_be_bytes();
-    Color { r, g, b, a: 255 }
+#[derive(Clone)]
+pub struct SyntaxToken {
+    pub range: Range<usize>,
+    pub name: &'static str,
 }
 
-// Keep syntax contrast independent of the tinted diff backgrounds.
-pub static THEMES: LazyLock<[Theme; 2]> = LazyLock::new(|| {
-    std::array::from_fn(|mode| {
-        let mut theme = Theme::default();
-        theme.settings.foreground = Some(color([0x383e49, 0xd4d8df][mode]));
-        for (scopes, light, dark) in [
-            (
-                "comment, punctuation.definition.comment",
-                0x66727d,
-                0x979eaa,
-            ),
-            ("keyword, storage", 0x9648a4, 0xc792da),
-            (
-                "entity.name.function, support.function, variable.function",
-                0x326bb5,
-                0x82b9ef,
-            ),
-            (
-                "entity.name.type, entity.name.class, support.type, storage.type.numeric",
-                0x95651e,
-                0xe7bd7d,
-            ),
-            ("string, constant.other.symbol", 0x497331, 0xa2c989),
-            (
-                "constant.numeric, constant.language, constant.character",
-                0xa45b27,
-                0xe4a36f,
-            ),
-            ("keyword.operator, support.constant", 0x276d78, 0x79c4ca),
-        ] {
-            theme.scopes.push(ThemeItem {
-                scope: scopes.parse().expect("valid TextMate scope selector"),
-                style: StyleModifier {
-                    foreground: Some(color([light, dark][mode])),
-                    ..Default::default()
-                },
-            });
+// Keep token ranges independent of the palette so changing themes only repaints visible rows.
+#[derive(Default)]
+pub struct Tokenizer {
+    scopes: ScopeStack,
+    names: HashMap<Scope, Option<&'static str>>,
+}
+
+impl Tokenizer {
+    pub fn line(&mut self, line: &str, ops: &[(usize, ScopeStackOp)]) -> Vec<SyntaxToken> {
+        let mut tokens: Vec<SyntaxToken> = Vec::new();
+        for (range, op) in ScopeRangeIterator::new(ops, line) {
+            let _ = self.scopes.apply(op);
+            if range.is_empty() {
+                continue;
+            }
+            let name = self
+                .scopes
+                .as_slice()
+                .iter()
+                .rev()
+                .find_map(|s| *self.names.entry(*s).or_insert_with(|| highlight_name(*s)));
+            if let Some(name) = name {
+                if let Some(last) = tokens.last_mut()
+                    && last.range.end == range.start
+                    && last.name == name
+                {
+                    last.range.end = range.end;
+                } else {
+                    tokens.push(SyntaxToken { range, name });
+                }
+            }
         }
-        theme
+        tokens
+    }
+}
+
+// Translate TextMate scopes to the highlight names used by GPUI Kit themes.
+fn highlight_name(scope: Scope) -> Option<&'static str> {
+    let path = scope.build_string();
+    let mut parts = path.split('.');
+    let (a, b, c) = (
+        parts.next()?,
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+    );
+    Some(match (a, b, c) {
+        ("punctuation", "definition", "string" | "comment") => return None,
+        ("comment", _, _) => "comment",
+        ("constant", "numeric", _) | ("storage", "type", "numeric") => "number",
+        ("constant", "character", "escape") => "string.escape",
+        ("constant", "language", "boolean") => "boolean",
+        ("constant", _, _) | ("support", "constant", _) => "constant",
+        ("string", "regexp", _) => "string.regex",
+        ("string", _, _) => "string",
+        ("keyword", "operator", _) => "operator",
+        ("keyword" | "storage", _, _) => "keyword",
+        ("entity", "name", "function") | ("support" | "variable", "function", _) => "function",
+        ("entity", "name", "class" | "type" | "struct" | "enum")
+        | ("support", "type" | "class", _) => "type",
+        ("entity", "name", "tag") => "tag",
+        ("entity", "other", "attribute-name") => "attribute",
+        ("variable", _, _) => "variable",
+        ("punctuation", _, _) => "punctuation",
+        _ => return None,
     })
-});
+}

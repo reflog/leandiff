@@ -452,7 +452,9 @@ fn structural_alignment_and_unicode_tokens() -> Result<()> {
             for range in &row.marks[s] {
                 let n = row.lines[s].unwrap();
                 marked += &file.docs[s].line(n)[range.clone()];
-                assert!(!file.docs[s].colors[n].is_empty());
+                assert!(file.docs[s].colors[n].iter().any(|t| t.name == "number"
+                    && t.range.start <= range.start
+                    && t.range.end >= range.end));
             }
         }
         assert_eq!(marked, token);

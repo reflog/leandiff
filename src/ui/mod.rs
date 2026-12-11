@@ -6,6 +6,8 @@ mod layout;
 #[cfg(test)]
 mod layout_tests;
 mod navigator;
+mod preferences;
+mod themes;
 mod viewer;
 mod workspace;
 
@@ -54,7 +56,11 @@ fn sync_appearance(window: &mut Window, cx: &mut App) {
 }
 
 fn side_color(side: usize, cx: &App) -> Hsla {
-    let colors = if cx.theme().is_dark() {
+    diff_color(side, cx.theme())
+}
+
+fn diff_color(side: usize, theme: &Theme) -> Hsla {
+    let colors = if theme.is_dark() {
         [0xf1a7aa, 0x8bdbb7]
     } else {
         [0xa33a49, 0x166746]
@@ -110,6 +116,7 @@ impl Desktop {
         );
         sync_appearance(window, cx);
         cx.set_global(fonts::CodeFont::load());
+        themes::init(cx);
         window.observe_window_appearance(sync_appearance).detach();
         let desktop = cx.weak_entity();
         let workspaces = std::array::from_fn(|i| {

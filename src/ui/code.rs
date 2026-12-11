@@ -71,8 +71,9 @@ pub fn code_text(
     let mut highlights: Vec<(Range<usize>, HighlightStyle)> = vec![];
     let mut offsets = vec![];
     let mut column = seg.indent as f32;
-    let theme = cx.theme();
-    let palette = usize::from(theme.is_dark());
+    let theme = themes::current(cx);
+    let mut syntax_style = HighlightStyle::default();
+    let mut style_end = 0;
     for (offset, ch) in line[seg.range.clone()].char_indices() {
         let at = seg.range.start + offset;
         if column >= (style.skip + style.columns) as f32 {
@@ -95,9 +96,24 @@ pub fn code_text(
         } else {
             text.push_str(display);
         }
-        let token = colors
-            .get(colors.partition_point(|token| token.range.end <= at))
-            .filter(|token| token.range.contains(&at));
+        if at >= style_end {
+            let next = colors.get(colors.partition_point(|token| token.range.end <= at));
+            match next {
+                Some(token) if token.range.contains(&at) => {
+                    syntax_style = theme
+                        .highlight_theme
+                        .style
+                        .syntax
+                        .style(token.name)
+                        .unwrap_or_default();
+                    style_end = token.range.end;
+                }
+                next => {
+                    syntax_style = HighlightStyle::default();
+                    style_end = next.map_or(line.len(), |t| t.range.start);
+                }
+            }
+        }
         let changed = style
             .marks
             .get(style.marks.partition_point(|r| r.end <= at))
@@ -106,15 +122,14 @@ pub fn code_text(
             .as_ref()
             .is_some_and(|r| r.contains(&(start + at)));
         let paint = HighlightStyle {
-            color: token.map(|token| rgb(token.foreground[palette]).into()),
             background_color: if selected {
                 Some(theme.selection)
             } else if changed {
-                Some(side_color(side, cx).opacity(0.30))
+                Some(diff_color(side, theme).opacity(0.30))
             } else {
                 None
             },
-            ..Default::default()
+            ..syntax_style
         };
         if let Some((r, prev)) = highlights.last_mut()
             && *prev == paint

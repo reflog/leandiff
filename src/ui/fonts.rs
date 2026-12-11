@@ -1,9 +1,7 @@
 use super::{workspace::Workspace, *};
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use component::menu::{PopupMenu, PopupMenuItem};
-use std::{
-    collections::BTreeSet, env, fs, io::Write, path::PathBuf, process::Command, sync::LazyLock,
-};
+use std::{collections::BTreeSet, process::Command, sync::LazyLock};
 
 const SIZES: [u8; 10] = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28];
 
@@ -15,19 +13,9 @@ pub(super) struct CodeFont {
 
 impl Global for CodeFont {}
 
-fn settings_path() -> Option<PathBuf> {
-    env::var_os("XDG_CONFIG_HOME")
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")))
-        .map(|p| p.join("leandiff/code-font"))
-}
-
 impl CodeFont {
     pub fn load() -> Self {
-        let contents = settings_path()
-            .and_then(|p| fs::read_to_string(p).ok())
-            .unwrap_or_default();
+        let contents = preferences::read("code-font").unwrap_or_default();
         let mut lines = contents.lines();
         let size = lines
             .next()
@@ -41,18 +29,14 @@ impl CodeFont {
     }
 
     fn persist(&self) -> Result<()> {
-        let path = settings_path().context("No configuration directory")?;
-        let parent = path.parent().unwrap();
-        fs::create_dir_all(parent)?;
-        let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
-        writeln!(
-            tmp,
-            "{}\n{}",
-            self.size,
-            self.family.as_deref().unwrap_or_default()
-        )?;
-        tmp.persist(path)?;
-        Ok(())
+        preferences::write(
+            "code-font",
+            &format!(
+                "{}\n{}\n",
+                self.size,
+                self.family.as_deref().unwrap_or_default()
+            ),
+        )
     }
 
     pub fn family(&self, cx: &App) -> SharedString {

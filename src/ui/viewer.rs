@@ -232,12 +232,18 @@ impl Workspace {
         let f = self.file.as_ref().unwrap();
         let v = &self.viewer;
         let display = &v.layout.rows[i];
+        let theme = themes::current(cx);
         let height = px(cx.global::<fonts::CodeFont>().row_height());
-        let row = bar().gap_0().h(height).line_height(height).w_full();
+        let row = bar()
+            .gap_0()
+            .h(height)
+            .line_height(height)
+            .w_full()
+            .text_color(theme.foreground);
         if display.folded > 0 {
             return row
                 .justify_center()
-                .bg(cx.theme().muted)
+                .bg(theme.muted)
                 .child(caption(format!("{} unchanged lines", display.folded)));
         }
         let diff = v.diff(f);
@@ -295,7 +301,7 @@ impl Workspace {
                     .w(px(20.))
                     .px_0()
                     .xsmall()
-                    .text_color(cx.theme().primary),
+                    .text_color(theme.primary),
                 );
             }
             rail
@@ -314,7 +320,7 @@ impl Workspace {
                 cell.flex_1()
             };
             let Some(seg) = &display.sides[s] else {
-                return cell.bg(pattern_slash(cx.theme().border.opacity(0.55), 1., 6.));
+                return cell.bg(pattern_slash(theme.border.opacity(0.55), 1., 6.));
             };
             let changed = source.changed;
             let selected = v.current.is_some_and(|i| {
@@ -333,11 +339,11 @@ impl Workspace {
             };
             cell = cell
                 .bg(if changed {
-                    cx.theme()
+                    theme
                         .background
-                        .blend(side_color(s, cx).opacity(if selected { 0.24 } else { 0.16 }))
+                        .blend(diff_color(s, theme).opacity(if selected { 0.24 } else { 0.16 }))
                 } else {
-                    cx.theme().background
+                    theme.background
                 })
                 .child(
                     div()
@@ -349,9 +355,9 @@ impl Workspace {
                         .text_size(px(f32::from(cx.global::<fonts::CodeFont>().size) - 2.))
                         .font_family(cx.global::<fonts::CodeFont>().family(cx))
                         .text_color(if changed {
-                            side_color(s, cx)
+                            diff_color(s, theme)
                         } else {
-                            cx.theme().muted_foreground.opacity(0.75)
+                            theme.muted_foreground
                         })
                         .child(number),
                 )
@@ -359,7 +365,7 @@ impl Workspace {
                     div()
                         .w(px(16.))
                         .flex_shrink_0()
-                        .text_color(side_color(s, cx))
+                        .text_color(diff_color(s, theme))
                         .child(sign),
                 );
             cell.child(code_text(
@@ -431,6 +437,7 @@ impl Workspace {
                     menu
                 });
                 menu = fonts::menus(menu, &workspace, win, cx);
+                menu = themes::menu(menu, &workspace, win, cx);
                 if show_depth {
                     let target = workspace.clone();
                     menu = menu.submenu("Max syntax depth", win, cx, move |mut menu, _, _| {
@@ -883,6 +890,7 @@ impl Workspace {
         .h_full()
         .min_w_0();
         let mut body = bar()
+            .bg(themes::current(cx).background)
             .relative()
             .gap_0()
             .min_h_0()

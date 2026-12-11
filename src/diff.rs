@@ -1,4 +1,7 @@
-use crate::fs::{Item, Kind, Slot};
+use crate::{
+    fs::{Item, Kind, Slot},
+    syntax::{SyntaxToken, Tokenizer},
+};
 use anyhow::{Context, Result, bail, ensure};
 use difftastic::api::{self, AlignedLine, ChunkLine, Comparison, Input, LineRanges};
 use sha2::{Digest, Sha256};
@@ -11,20 +14,11 @@ use std::{
     sync::LazyLock,
     time::{Duration, Instant},
 };
-use syntect::{
-    highlighting::{HighlightState, Highlighter, RangedHighlightIterator},
-    parsing::{ParseState, ScopeStack, SyntaxSet},
-};
+use syntect::parsing::{ParseState, SyntaxSet};
 
 const VIEW_BYTES: usize = 2 << 20;
 const VIEW_LINES: usize = 30_000;
 static SYNTAX: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
-
-#[derive(Clone)]
-pub struct SyntaxToken {
-    pub range: Range<usize>,
-    pub foreground: [u32; 2],
-}
 
 #[derive(Clone)]
 pub struct Document {
@@ -98,23 +92,15 @@ impl Document {
             .or_else(|| SYNTAX.find_syntax_by_first_line(self.text.lines().next().unwrap_or("")));
         let Some(syntax) = syntax else { return };
         let mut parser = ParseState::new(syntax);
-        let [light, dark] = crate::syntax::THEMES.each_ref().map(Highlighter::new);
-        let mut light_state = HighlightState::new(&light, ScopeStack::new());
-        let mut dark_state = HighlightState::new(&dark, ScopeStack::new());
+        let mut tokenizer = Tokenizer::default();
         for line in self.text.split_inclusive('\n') {
-            let mut colors = vec![];
-            if line.len() <= 16_384
+            let colors = if line.len() <= 16_384
                 && let Ok(ops) = parser.parse_line(line, &SYNTAX)
             {
-                let mut a = RangedHighlightIterator::new(&mut light_state, &ops, line, &light);
-                let mut b = RangedHighlightIterator::new(&mut dark_state, &ops, line, &dark);
-                // Both palettes follow the same parser operations, including end-of-line pops.
-                while let (Some((l, _, range)), Some((d, _, _))) = (a.next(), b.next()) {
-                    let foreground = [l.foreground, d.foreground]
-                        .map(|c| u32::from_be_bytes([0, c.r, c.g, c.b]));
-                    colors.push(SyntaxToken { range, foreground });
-                }
-            }
+                tokenizer.line(line, &ops)
+            } else {
+                Vec::new()
+            };
             self.colors.push(colors);
         }
     }
