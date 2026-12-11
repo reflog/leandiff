@@ -53,3 +53,13 @@ cargo clippy --locked --all-targets -- -D warnings
 ```
 
 The release executable is `target/release/leandiff`. The app uses Linux directory descriptors and procfs to keep copy operations anchored inside the selected directories.
+
+## License
+
+LeanDiff is licensed under the [Apache License 2.0](LICENSE).
+
+## Acknowledgments
+
+Thank you to Wilfred Hughes and the Difftastic contributors for the syntax-aware diff engine that powers LeanDiff’s structural comparisons. LeanDiff uses the MIT-licensed library from GitComet’s vendored copy. [Difftastic](https://github.com/Wilfred/difftastic) · [GitComet integration](https://github.com/Auto-Explore/GitComet/tree/2a99519d75fa6a31a80d7b6379ff48a4f5481ed1/vendor/difftastic) · [Difftastic license and copyright notice](licenses/Difftastic-MIT.txt)
+
+Thanks to the GPUI Kit contributors for the desktop components and text editor used throughout LeanDiff. [GPUI Kit](https://gpui-kit.com/) · [GPUI Kit license](https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/LICENSE-APACHE)
