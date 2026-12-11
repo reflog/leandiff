@@ -75,6 +75,9 @@ impl Workspace {
                     .font_weight(FontWeight::BOLD)
                     .child("LeanDiff"),
             );
+        if self.file.is_some() && !self.paths_open {
+            header = header.child(self.history_button(false, cx));
+        }
         if let Some(paths) = roots
             && available >= 580.
         {
@@ -149,6 +152,21 @@ impl Workspace {
     }
 
     pub(super) fn navigator(&self, width: f32, cx: &Context<Self>) -> Div {
+        let panel = div()
+            .w(px(width))
+            .flex_shrink_0()
+            .h_full()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().muted)
+            .border_r_1()
+            .border_color(cx.theme().border);
+        if !self.paths_open
+            && let Some(file) = &self.file
+        {
+            return panel.child(self.change_outline(file, cx));
+        }
         let mut sessions = div()
             .flex()
             .flex_col()
@@ -166,35 +184,15 @@ impl Workspace {
                     .child(Icon::new(icon).small())
                     .child(half().text_left().child(label))
                     .on_click(move |_, win, cx| {
-                        let _ = desktop.update(cx, |d, cx| {
-                            d.active = i;
-                            let focus = d.workspaces[i].read(cx).focus.clone();
-                            win.focus(&focus, cx);
-                            cx.notify();
-                        });
+                        let _ = desktop.update(cx, |d, cx| d.activate(i, win, cx));
                     }),
             );
         }
-        let mut panel = div()
-            .w(px(width))
-            .flex_shrink_0()
-            .h_full()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .bg(cx.theme().muted)
-            .border_r_1()
-            .border_color(cx.theme().border);
-        if self.paths_open || (self.tree.is_none() && self.file.is_none()) {
+        if self.paths_open || self.tree.is_none() {
             return panel.child(sessions);
         }
-        if let Some(f) = &self.file {
-            panel = panel
-                .when(self.tree.is_some(), |p| p.child(self.file_explorer(cx)))
-                .child(self.change_outline(f, cx));
-        } else {
-            panel = panel.child(self.folder_filters(cx));
-        }
-        panel.child(sessions.border_t_1().border_color(cx.theme().border))
+        panel
+            .child(self.folder_filters(cx))
+            .child(sessions.border_t_1().border_color(cx.theme().border))
     }
 }

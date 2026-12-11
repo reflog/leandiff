@@ -671,9 +671,6 @@ impl Workspace {
             .bg(cx.theme().muted)
             .border_b_1()
             .border_color(cx.theme().border)
-            .when(self.tree.is_some(), |b| {
-                b.child(self.history_button(false, cx))
-            })
             .when(!f.bytes, |b| {
                 let choices = [None, Some(0), v.context.filter(|&n| n > 0).or(Some(3))];
                 let selected = match v.context {

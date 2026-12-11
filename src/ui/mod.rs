@@ -108,6 +108,13 @@ pub struct Desktop {
 }
 
 impl Desktop {
+    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.active = index;
+        let focus = self.workspaces[index].read(cx).focus.clone();
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
     pub fn new(paths: Option<[PathBuf; 2]>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let active = usize::from(
             paths

@@ -583,8 +583,10 @@ impl Workspace {
     pub(super) fn history_button(&self, forward: bool, cx: &Context<Self>) -> Button {
         let (id, label, icon) = if forward {
             ("forward", "Return to file", IconName::ArrowRight)
-        } else {
+        } else if self.tree.is_some() {
             ("back", "Back to folders", IconName::ArrowLeft)
+        } else {
+            ("folders", "Folder view", IconName::Folder)
         };
         button(
             id,
@@ -592,8 +594,18 @@ impl Workspace {
             !self.busy,
             false,
             Some(icon),
-            false,
-            cx.listener(move |w, _, _, cx| w.history(forward, cx)),
+            !forward,
+            cx.listener(move |w, _, win, cx| {
+                if !forward && w.tree.is_none() {
+                    let _ = w.desktop.update(cx, |d, cx| {
+                        d.workspaces[0].update(cx, |folders, cx| folders.history(false, cx));
+                        d.activate(0, win, cx);
+                    });
+                } else {
+                    w.history(forward, cx);
+                    win.focus(&w.focus, cx);
+                }
+            }),
         )
     }
 
